@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .fleet/
+.qodercn-fleet/
 *.egg-info/
 dist/
 build/

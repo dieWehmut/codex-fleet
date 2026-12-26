@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-fleet"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.10"
-description = "A batch supervisor for independent Codex CLI processes"
+description = "A batch supervisor for independent Codex and Qoder CLI CN processes"
 license = {text = "MIT"}
 dependencies = []
 
 [project.scripts]
 codex-fleet = "codex_fleet.__main__:main"
+qodercn-fleet = "codex_fleet.__main__:qoder_main"
 
 [tool.setuptools]
 packages = ["codex_fleet"]

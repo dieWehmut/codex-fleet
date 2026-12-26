@@ -26,9 +26,9 @@ class AdmissionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 admission_limit(5, 1024, 128, cost)
 
-    def simulate(self, samples, worker=100):
+    def simulate(self, samples, worker=100, **opts):
         args = SimpleNamespace(run_id="simulation", jobs=100, min_free_mib=200,
-                               worker_mib=worker, stagger_ms=0, announce=None)
+                               worker_mib=worker, stagger_ms=0, announce=None,**opts)
         tasks = [{"id":str(i),"prompt":"synthetic","sandbox":"read-only","timeoutMs":5000}
                  for i in range(5)]
         with tempfile.TemporaryDirectory() as root, patch(
@@ -59,3 +59,22 @@ class AdmissionTests(unittest.TestCase):
         report = self.simulate(lambda: next(samples,270))
         self.assertEqual(report["counts"], {"completed":1, "not_started":4})
         self.assertEqual(report["min_sampled_free_mib"], 270)
+
+    def test_elastic_admission_recovers_before_first_job(self):
+        samples = iter([None, 270, 500])
+        report=self.simulate(lambda:next(samples,500),elastic=True,wait_memory_ms=3000)
+        self.assertEqual(report["counts"], {"completed":5})
+        self.assertEqual(report["peak_admission_limit"],3)
+        self.assertEqual(report["min_sampled_free_mib"],270)
+
+    def test_elastic_respects_a_sudden_drop(self):
+        samples=iter([500,500,200,200,200])
+        report=self.simulate(lambda:next(samples,800),elastic=True,wait_memory_ms=3000)
+        self.assertEqual(report["counts"], {"completed":5})
+        self.assertEqual(report["min_sampled_free_mib"],200)
+        self.assertEqual(report["peak_admission_limit"],6)
+
+    def test_elastic_flat_samples_charge_starting_workers(self):
+        report=self.simulate(lambda:400,elastic=True)
+        self.assertEqual(report["counts"],{"completed":5})
+        self.assertLessEqual(report["peak_running"],2)

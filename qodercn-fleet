@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from codex_fleet.__main__ import qoder_main
+
+raise SystemExit(qoder_main())
