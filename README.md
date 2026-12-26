@@ -1,5 +1,7 @@
 # codex-fleet
 
+从 0.3.0 起，同一套任务队列提供 `codex-fleet` 与 [`qodercn-fleet`](QODER-CN.md) 两个入口。后者调用原生 `qoderclicn`，可选 Kimi-K3.1-Pro 或 DeepSeek-Flash，固定请求最高推理档。两个入口有独立的默认状态目录，未选定的后端不会自动接替。
+
 用一个 JSON 文件并行启动独立的 Codex CLI 进程。Python 3.10 及以上，运行时只用标准库，支持 Windows 和 Linux。默认只读，任务经标准输入传递。每个工作进程都关闭 Codex 的两代原生多代理功能，沿用目标环境的登录、模型和推理档位。
 
 从 Windows 调用 Linux 里的 Codex，请看 [wsl-codex-fleet](https://github.com/dieWehmut/wsl-codex-fleet)。需要在 DeepSeek Harness 内调度、追问和读取会话，请看 [dsh-codex-fleet](https://github.com/dieWehmut/dsh-codex-fleet)。三者共享任务清单的基础字段，各自独立计数。
@@ -17,6 +19,8 @@ python3 -B codex-fleet run examples/read-only.json --jobs 2 --run-id review-01
 前两步不调用模型。第三步使用真实账号额度。也可以通过 `python3 -m pip install .` 安装到选定的虚拟环境，之后直接运行 `codex-fleet`。无需在任务文件里配置 API 密钥。用 `--codex-bin` 选择可信的本机可执行文件。在 Windows 上，官方 npm 的 CMD 入口会解析为 Node 加脚本路径。
 
 ## 任务清单
+
+两个入口都接受 `--elastic` 和 `--wait-memory-ms`。前者在空闲内存变化后重新估算可接纳的并发量，始终不超过 `--jobs`。后者在没有在途进程且内存不足时最多等待给定毫秒，默认不等待。等待期间可从另一终端取消。Qoder 默认开启弹性调度，Codex 需要显式开启。已有任务继续运行，内存预留只控制新进程的准入。
 
 ```json
 [

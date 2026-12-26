@@ -1,0 +1,4 @@
+[
+  {"id":"wrap","prompt":"For a 5-slot ring buffer, list the slots occupied by indexes 3 through 7. Return the sequence only."},
+  {"id":"sum","prompt":"Give a minimal test in which a moving average differs from a cumulative average. Return inputs and exact expected values."}
+]
