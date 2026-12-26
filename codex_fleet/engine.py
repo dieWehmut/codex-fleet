@@ -285,7 +285,10 @@ class Coordinator:
                     self.save()
                     tick = now+0.12
                 if self.live:
-                    await asyncio.wait(self.live, timeout=.06, return_when=asyncio.FIRST_COMPLETED)
+                    delay = .06
+                    if self.queue and len(self.live) < self.opts.jobs and next_start > now:
+                        delay = min(delay, max(0, next_start - time.monotonic()))
+                    await asyncio.wait(self.live, timeout=delay, return_when=asyncio.FIRST_COMPLETED)
                 elif self.queue and not self.stop:
                     await asyncio.sleep(.05)
             self.state = ("cancelled" if self.cancel.is_set() else "completed"
