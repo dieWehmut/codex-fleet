@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -67,7 +66,7 @@ def parser():
     run.add_argument("--allow-write",action="store_true",help="permit explicit workspace-write tasks in disjoint roots")
     run.add_argument("--skip-git-repo-check",action="store_true",help="allow approved non-repository workspaces")
     run.add_argument("--ephemeral",action="store_true",help="ask Codex not to retain its own session")
-    run.add_argument("--minimal",action="store_true",help="disable plugins, apps, hooks and web search for this batch")
+    run.add_argument("--minimal",action="store_true",help="disable plugins, apps and web search for this batch")
     return cli
 
 
@@ -174,8 +173,10 @@ def main(argv=None):
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,TypeError,KeyError,OverflowError) as exc:
         if isinstance(exc, (FileNotFoundError, subprocess.TimeoutExpired)):
             message = "required file or executable unavailable, or probe timed out"
-        elif isinstance(exc,ValueError) and not isinstance(exc, (UnicodeError, json.JSONDecodeError)):
-            message = str(exc)[:160]
+        elif isinstance(exc,UsageError):
+            message = str(exc)
+        elif isinstance(exc,ValueError):
+            message = "invalid task manifest, run ID, state or path"
         else:
             message = "operation failed: " + type(exc).__name__
         data,rc = {"error":message},2

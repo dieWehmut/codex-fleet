@@ -35,7 +35,7 @@ def _valid_unicode(value):
 
 
 def _canonical_directory(path, base=None):
-    if type(path) is not str or not path or "\0" in path or not _valid_unicode(path):
+    if type(path) is not str or not path or any(ord(c)<32 for c in path) or not _valid_unicode(path):
         raise ValueError("invalid cwd")
     try:
         combined = path if base is None or os.path.isabs(path) else os.path.join(base, path)
@@ -67,6 +67,13 @@ def _identifier(task):
 
 
 def _paths_overlap(first, second):
+    if os.name != "nt":
+        # Default Windows drives mounted by WSL can resolve two spellings
+        # to the same location even though Linux normcase is a no-op.
+        if re.match(r"^/mnt/[A-Za-z](?:/|$)", first):
+            first=first.casefold()
+        if re.match(r"^/mnt/[A-Za-z](?:/|$)", second):
+            second=second.casefold()
     first = os.path.normcase(first)
     second = os.path.normcase(second)
     try:
@@ -134,7 +141,7 @@ def parse_manifest(
             raise ValueError("prompt is not valid Unicode")
 
         timeout = task.get("timeoutMs", default_timeout_ms)
-        if type(timeout) is not int or timeout <= 0:
+        if type(timeout) is not int or not 0 < timeout <= 2**53 - 1:
             raise ValueError("invalid task timeout")
         sandbox = task.get("sandbox", "read-only")
         if type(sandbox) is not str or sandbox not in {"read-only", "workspace-write"}:

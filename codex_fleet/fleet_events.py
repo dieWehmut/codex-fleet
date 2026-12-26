@@ -149,6 +149,11 @@ class EventStream:
         elif event_type in ("error", "turn.failed"):
             if _is_model_limit(event):
                 self._stop("limited", "model_limit")
+            elif (event_type=="error" and isinstance(event.get("message"),str)
+                  and event["message"].startswith("Reconnecting...")):
+                # Observed with 0.169. A later turn.completed and a clean
+                # exit are still mandatory. This never launches a retry.
+                self._warnings += 1
             else:
                 self._stop("failed", "fatal_error")
         elif event_type == "turn.started":

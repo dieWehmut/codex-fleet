@@ -61,6 +61,35 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(r["counts"],{"failed":4})
         self.assertEqual(self.call("read","cap","t1")["status"],"not_started")
 
+    def test_limit_drains_an_already_active_task(self):
+        data=self.tasks(["delay:0.9","quota","ok should remain queued"])
+        r=self.call("run","-","--run-id","drain","-j","2","--stagger-ms","0",
+                    data=data,rc=1)
+        self.assertEqual(r["counts"],{"completed":1,"limited":1,"not_started":1})
+        self.assertEqual(r["stop_reason"],"model_limit")
+        self.assertEqual(self.call("read","drain","t0")["answer"],
+                         hashlib.sha256(b"delay:0.9").hexdigest())
+        self.assertFalse((self.root/".fleet"/"drain"/"t2.result.json").exists())
+
+    def test_resources_and_private_receipt_integrity(self):
+        dry=self.call("run","-","--run-id","reserve","--min-free-mib","999999999",
+                      data=self.tasks(["ok"]),rc=1)
+        self.assertEqual(dry["counts"],{"not_started":1})
+        self.assertEqual(dry["peak_running"],0)
+        self.call("run","-","--run-id","integrity",data=self.tasks(["ok"]))
+        path=self.root/".fleet"/"integrity"/"t0.result.json"
+        path.write_text(json.dumps({"id":"other","status":"completed","answer":"foreign"}))
+        response=self.call("read","integrity","t0",rc=2)
+        self.assertNotIn("foreign",str(response))
+
+    def test_untrusted_input_excluded_from_errors(self):
+        marker="marker-that-must-remain-private"
+        for args,data in [(["--"+marker],b""),(["run","-"],b"["+marker.encode()),
+                          (["run","-"],json.dumps([{"id":"/"+marker,"prompt":marker}]).encode())]:
+            cp=subprocess.run([*COMMAND,*args],input=data,capture_output=True,cwd=self.root,timeout=8)
+            self.assertEqual(cp.returncode,2)
+            self.assertNotIn(marker.encode(),cp.stdout+cp.stderr)
+
     def test_malformed_and_unapproved_writes(self):
         self.call("run","-",data=b"NO DATA",rc=2)
         self.call("run","-",data=b'[{"id":"a","prompt":"ok","sandbox":"workspace-write"}]',rc=2)

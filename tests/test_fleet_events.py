@@ -20,6 +20,16 @@ def completed(usage=None):
 
 
 class EventStreamTests(unittest.TestCase):
+    def test_transient_reconnect_is_never_a_completion(self):
+        stream = EventStream()
+        stream.feed(event({"type":"error","message":"Reconnecting... waiting for network"}))
+        self.assertEqual(stream.finish(0)["reason"],"missing_completion")
+        stream.feed(event({"type":"item.completed","item":{"type":"agent_message","text":"answer"}}))
+        stream.feed(completed())
+        result=stream.finish(0)
+        self.assertEqual((result["status"], result["warnings"]),("completed",1))
+        stream.feed(event({"type":"error","message":"Reconnecting... rate limit"}))
+        self.assertEqual(stream.finish(0)["status"],"limited")
     def test_completed_uses_last_answer_and_counts_config_warnings(self):
         stream = EventStream()
         stream.feed(event({"type": "thread.started", "thread_id": "thread-1"}))

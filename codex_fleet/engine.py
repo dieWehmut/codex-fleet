@@ -90,7 +90,7 @@ def argv(cli, row, options):
     flags = ["--disable","multi_agent","--disable","multi_agent_v2",
              "-c","approval_policy=never","-C",row["cwd"],"-s",row["sandbox"]]
     if options.minimal:
-        flags += ["--disable","plugins","--disable","apps","--disable","hooks",
+        flags += ["--disable","plugins","--disable","apps",
                   "-c",'web_search="disabled"']
     flags += ["exec","--json"]
     if options.ephemeral:
@@ -111,8 +111,17 @@ async def feed(proc, text):
 
 
 async def drain(proc, parser):
+    exit_seen = None
     while True:
-        line = await proc.stdout.readline()
+        try:
+            line = await asyncio.wait_for(proc.stdout.readline(), timeout=.5)
+        except asyncio.TimeoutError:
+            if proc.returncode is not None:
+                if exit_seen is None:
+                    exit_seen=time.monotonic()
+                elif time.monotonic()-exit_seen >= 1.:
+                    raise RuntimeError("inherited output stream still open")
+            continue
         if not line:
             break
         if line.strip():
@@ -137,10 +146,15 @@ async def terminate(proc, job):
         except ProcessLookupError:
             pass
     if proc.returncode is None:
-        # Drain already buffered bytes so a killed child cannot deadlock wait().
-        while await proc.stdout.read(65536):
-            pass
-        await proc.wait()
+        async def flush():
+            while await proc.stdout.read(65536):
+                pass
+            await proc.wait()
+        try:
+            await asyncio.wait_for(flush(),3)
+        except asyncio.TimeoutError:
+            if proc.returncode is None:
+                raise RuntimeError("child exit unconfirmed")
 
 
 class Coordinator:
@@ -185,15 +199,17 @@ class Coordinator:
         key = task["id"]
         proc = job = pending = cancelling = sender = None
         result = {"status":"failed", "reason":"launch_failed"}
+        deadline = time.monotonic()+task["timeoutMs"]/1000
         try:
             params = ({"creationflags":subprocess.CREATE_NO_WINDOW} if os.name == "nt"
                       else {"start_new_session":True})
             if os.name == "nt":
                 job = WindowsJob()
-            proc = await asyncio.create_subprocess_exec(
+            launch = asyncio.create_subprocess_exec(
                 *argv(self.cli, task, self.opts), cwd=task["cwd"],
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=subprocess.DEVNULL, limit=8*1024*1024, **params)
+            proc = await asyncio.wait_for(launch, timeout=max(.001,deadline-time.monotonic()))
             if job:
                 job.attach(proc.pid)
             self.update(key, "running", pid=proc.pid, started_at=time.time())
@@ -201,7 +217,7 @@ class Coordinator:
             sender = asyncio.create_task(feed(proc, task["prompt"]))
             pending = asyncio.create_task(drain(proc, parser))
             cancelling = asyncio.create_task(self.cancel.wait())
-            done,_ = await asyncio.wait((pending, cancelling), timeout=task["timeoutMs"]/1000,
+            done,_ = await asyncio.wait((pending, cancelling), timeout=max(0,deadline-time.monotonic()),
                                         return_when=asyncio.FIRST_COMPLETED)
             if pending in done:
                 rc = pending.result()
@@ -215,6 +231,8 @@ class Coordinator:
                 result.update(status="cancelled",reason="cancel_requested")
             else:
                 result.update(status="timeout",reason="deadline")
+        except asyncio.TimeoutError:
+            result.update(status="timeout",reason="launch_deadline")
         except (OSError, RuntimeError, ValueError, OverflowError) as exc:
             result.update(reason=type(exc).__name__)
         finally:

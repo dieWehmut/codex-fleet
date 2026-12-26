@@ -7,6 +7,8 @@ from codex_fleet import fleet_manifest
 
 
 class ParseManifestTests(unittest.TestCase):
+    def test_windows_mounted_writer_case_alias(self):
+        self.assertTrue(fleet_manifest._paths_overlap("/mnt/c/Foo", "/mnt/c/foo/sub"))
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = os.path.realpath(self.temporary.name)
