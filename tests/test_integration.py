@@ -37,6 +37,18 @@ class CommandTests(unittest.TestCase):
         self.assertFalse((self.root/".fleet").exists())
         self.assertNotIn("prompt",report["tasks"][0])
 
+    def test_per_worker_budget_is_visible_and_respected(self):
+        opts = ["run", "-", "--worker-mib", "999999999", "-j", "120"]
+        args = {"data": self.tasks(["ok"])}
+        preview = self.call(*opts,"--dry-run",**args)
+        self.assertEqual(preview["admission_limit"],0)
+        self.assertFalse((self.root/".fleet").exists())
+        run = self.call(*opts,rc=1,**args)
+        self.assertEqual(run["peak_running"],0)
+        self.assertEqual(run["counts"],{"not_started":1})
+        self.assertEqual(run["stop_reason"],"memory_reserve")
+        self.call("run","-","--worker-mib","-1",rc=2,**args)
+
     def test_unicode_multiline_and_reconciliation(self):
         p = "ok \n你好 🌊 ' $HOME & $() | > XX\r\n"
         report = self.call("run","-","--run-id","z","-j","2","--stagger-ms","0",
