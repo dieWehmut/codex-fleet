@@ -74,6 +74,7 @@ class TextParsingTests(unittest.TestCase):
 
 
 class PlatformTests(unittest.TestCase):
+    @mock.patch.object(resources.os, "name", "posix")
     def test_linux_reads_proc_and_cgroup(self):
         values = {
             resources._MEMINFO_PATH: "MemAvailable: 32768 kB\n",
@@ -99,6 +100,7 @@ class PlatformTests(unittest.TestCase):
         ):
             self.assertEqual(resources.available_mib(), 3)
 
+    @mock.patch.object(resources.os, "name", "posix")
     def test_unsupported_platform_returns_none(self):
         with mock.patch.object(resources.sys, "platform", "darwin"):
             self.assertIsNone(resources.available_mib())
